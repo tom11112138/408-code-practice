@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Database
+data/database/*.db
+data/database/*.db-wal
+data/database/*.db-shm
+
+# Uploads (keep directory structure with .gitkeep)
+data/uploads/source/*
+data/uploads/cropped/*
+!data/uploads/source/.gitkeep
+!data/uploads/cropped/.gitkeep
+
+# Backups
+backups/
+
+# Judge temp
+/tmp/408-judge/
+
+# Node
+node_modules/
+dist/
+build/
+.vite/
+*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
