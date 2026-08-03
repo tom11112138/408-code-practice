@@ -12,12 +12,21 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 # 在导入 app 之前设置测试环境变量
 os.environ.setdefault("JUDGE_RUNNER", "fake")
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-tests-only")
 os.environ.setdefault("ALLOW_REGISTRATION", "true")
+os.environ.setdefault("APP_ENV", "test")
+_TEST_ROOT = Path(tempfile.mkdtemp(prefix="408-code-practice-tests-"))
+os.environ.setdefault("DATA_DIR", str(_TEST_ROOT / "data"))
+os.environ.setdefault("DATABASE_DIR", str(_TEST_ROOT / "data" / "database"))
+os.environ.setdefault("UPLOAD_SOURCE_DIR", str(_TEST_ROOT / "data" / "uploads" / "source"))
+os.environ.setdefault("UPLOAD_CROPPED_DIR", str(_TEST_ROOT / "data" / "uploads" / "cropped"))
+os.environ.setdefault("JUDGE_WORK_ROOT", str(_TEST_ROOT / "judge"))
+os.environ.setdefault("LOG_DIR", str(_TEST_ROOT / "logs"))
 
 from app.core.database import Base, get_db_dependency  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
@@ -34,6 +43,7 @@ def db_session() -> Generator:
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
     )
     Base.metadata.create_all(bind=engine)
     TestSession = sessionmaker(bind=engine, autocommit=False, autoflush=False)

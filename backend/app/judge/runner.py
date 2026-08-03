@@ -122,6 +122,7 @@ def aggregate_status(
     if not cases:
         return "SYSTEM_ERROR"
     has_tle = any(c.status == "TIME_LIMIT_EXCEEDED" for c in cases)
+    has_mle = any(c.status == "MEMORY_LIMIT_EXCEEDED" for c in cases)
     has_re = any(c.status == "RUNTIME_ERROR" for c in cases)
     has_wa = any(c.status == "WRONG_ANSWER" for c in cases)
     has_sys = any(c.status == "SYSTEM_ERROR" for c in cases)
@@ -129,6 +130,8 @@ def aggregate_status(
         return "SYSTEM_ERROR"
     if has_tle:
         return "TIME_LIMIT_EXCEEDED"
+    if has_mle:
+        return "MEMORY_LIMIT_EXCEEDED"
     if has_re:
         return "RUNTIME_ERROR"
     if has_wa:

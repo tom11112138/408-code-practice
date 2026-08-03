@@ -9,7 +9,7 @@ from app.core.config import settings
 
 
 def setup_logging() -> None:
-    log_dir = Path("/app/logs") if settings.APP_ENV == "production" else Path("./logs")
+    log_dir = settings.LOG_DIR
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / "app.log"
 

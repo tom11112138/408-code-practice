@@ -59,6 +59,7 @@ def _load_template_or_404(
 
 
 def _build_judge_input(
+    problem: Problem,
     tpl: ProblemTemplate,
     user_code: str,
     test_cases: list[TestCase],
@@ -74,8 +75,8 @@ def _build_judge_input(
         internal_header_code=tpl.internal_header_code,
         user_code=user_code,
         judge_code=tpl.judge_code,
-        time_limit_ms=0,
-        memory_limit_mb=0,
+        time_limit_ms=problem.time_limit_ms,
+        memory_limit_mb=problem.memory_limit_mb,
         test_cases=[
             TestCaseSpec(
                 case_id=tc.case_id,
@@ -192,7 +193,7 @@ async def _do_judge(
             detail="该题目尚未配置测试点",
         )
 
-    judge_input = _build_judge_input(tpl, payload.source_code, test_cases, run_only)
+    judge_input = _build_judge_input(problem, tpl, payload.source_code, test_cases, run_only)
     output = await judge_manager.run(judge_input)
     if not output.ok:
         logger.error("judge system error: %s", output.error)
@@ -233,6 +234,11 @@ def _to_detail(db: Session, sub: Submission) -> SubmissionDetailResponse:
             CaseResultResponse(
                 id=cr.id,
                 test_case_id=cr.test_case_id,
+                case_id=tc.case_id if tc else None,
+                name=tc.name if tc else None,
+                category=tc.category.value if tc and hasattr(tc.category, "value") else (
+                    tc.category if tc else None
+                ),
                 test_case_name=tc.name if tc else None,
                 test_case_category=tc.category.value if tc and hasattr(tc.category, "value") else (
                     tc.category if tc else None
@@ -259,7 +265,7 @@ def _to_detail(db: Session, sub: Submission) -> SubmissionDetailResponse:
         execution_time_ms=sub.execution_time_ms,
         passed_count=sub.passed_count,
         total_count=sub.total_count,
-        is_run_only=sub.is_run_only,
+        is_run_only=sub.is_run_only == "Y",
         created_at=sub.created_at,
         case_results=case_results,
     )
@@ -308,7 +314,7 @@ def list_problem_submissions(
             passed_count=s.passed_count,
             total_count=s.total_count,
             execution_time_ms=s.execution_time_ms,
-            is_run_only=s.is_run_only,
+            is_run_only=s.is_run_only == "Y",
             created_at=s.created_at,
         )
         for s in rows
@@ -323,9 +329,9 @@ def list_submissions(
     status_filter: str | None = None,
     limit: int = Query(50, ge=1, le=200),
 ):
-    stmt = select(Submission, Problem).join(Problem, Submission.problem_id == Problem.id).where(
-        Submission.user_id == current_user.id
-    )
+    stmt = select(Submission, Problem).join(Problem, Submission.problem_id == Problem.id)
+    if current_user.role != UserRole.admin:
+        stmt = stmt.where(Submission.user_id == current_user.id)
     if problem_id is not None:
         stmt = stmt.where(Submission.problem_id == problem_id)
     if status_filter:
@@ -345,7 +351,7 @@ def list_submissions(
             passed_count=s.passed_count,
             total_count=s.total_count,
             execution_time_ms=s.execution_time_ms,
-            is_run_only=s.is_run_only,
+            is_run_only=s.is_run_only == "Y",
             created_at=s.created_at,
         )
         for s, p in rows

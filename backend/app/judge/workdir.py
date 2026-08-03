@@ -20,7 +20,16 @@ def make_workdir(submission_uuid: str) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     workdir = root / submission_uuid
     workdir.mkdir(parents=True, exist_ok=False)
-    (workdir / "output").mkdir(parents=True, exist_ok=True)
+    output_dir = workdir / "output"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    # 判题镜像使用固定的非 root 用户（UID/GID 10001）。生产环境中的
+    # 后端容器以 root 创建目录后，需要把目录交给判题用户写入编译产物。
+    try:
+        os.chown(workdir, 10001, 10001)
+        os.chown(output_dir, 10001, 10001)
+    except (AttributeError, PermissionError, OSError):
+        # 本地非 Linux 开发环境不支持或无权 chown；Docker 部署中会生效。
+        pass
     return workdir
 
 

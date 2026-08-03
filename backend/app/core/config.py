@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     MAX_SOURCE_CODE_SIZE_KB: int = 64
 
     JUDGE_IMAGE: str = "408-judge:latest"
+    JUDGE_VOLUME: str = "408-judge-work"
     JUDGE_WORK_ROOT: str = "/tmp/408-judge"
     JUDGE_MAX_CONCURRENCY: int = 1
     JUDGE_COMPILE_TIMEOUT_SECONDS: int = 10
@@ -40,6 +41,7 @@ class Settings(BaseSettings):
     JUDGE_OUTPUT_LIMIT_KB: int = 256
 
     LOG_LEVEL: str = "INFO"
+    LOG_DIR: Path = Path("/app/logs")
 
     # 数据目录（容器内）
     DATA_DIR: Path = Path("/app/data")

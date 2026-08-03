@@ -37,8 +37,10 @@ class ProblemTemplateResponse(BaseModel):
     problem_id: int
     language: str
     public_header_code: str
+    internal_header_code: str
     function_declaration: str
     starter_code: str
+    judge_code: str
     compiler_standard: str
     enabled: bool
     created_at: datetime

@@ -155,6 +155,7 @@ export interface ProblemTemplate {
   problem_id: number
   language: Language
   public_header_code: string
+  internal_header_code: string
   function_declaration: string
   starter_code: string
   judge_code: string
@@ -202,7 +203,7 @@ export interface TestCase {
   id: number
   problem_template_id: number
   name: string
-  case_id: string
+  case_id: number
   is_public: boolean
   category: TestCaseCategory
   score: number
@@ -213,7 +214,7 @@ export interface TestCase {
 
 export interface TestCaseCreate {
   name: string
-  case_id: string
+  case_id: number
   is_public: boolean
   category: TestCaseCategory
   score: number
@@ -223,7 +224,7 @@ export interface TestCaseCreate {
 
 export interface TestCaseUpdate {
   name?: string
-  case_id?: string
+  case_id?: number
   is_public?: boolean
   category?: TestCaseCategory
   score?: number
@@ -275,11 +276,17 @@ export interface DraftUpdate {
 
 // ===== 判题 =====
 export interface CaseResult {
-  case_id: string
+  id: number
+  test_case_id: number
+  case_id: number | null
   name?: string
+  category?: TestCaseCategory
+  is_public?: boolean
   status: SubmissionStatus
-  execution_time_ms?: number
-  message?: string
+  execution_time_ms: number
+  exit_code: number
+  output: string
+  error_message: string
 }
 
 export interface SubmissionDetail {
