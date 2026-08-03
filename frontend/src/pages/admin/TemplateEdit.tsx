@@ -53,7 +53,7 @@ export default function TemplateEdit() {
     setForm({
       language: t.language,
       public_header_code: t.public_header_code,
-      internal_header_code: '',
+      internal_header_code: t.internal_header_code,
       function_declaration: t.function_declaration,
       starter_code: t.starter_code,
       judge_code: t.judge_code,
@@ -124,7 +124,7 @@ export default function TemplateEdit() {
                     setForm({
                       ...form,
                       language: lang,
-                      compiler_standard: lang === 'c' ? 'c11' : 'c++17',
+                      compiler_standard: lang === 'c' ? 'c11' : 'cpp17',
                     })
                   }}
                   disabled={!!editing}

@@ -70,6 +70,13 @@ def test_duplicate_template_rejected(client, admin_headers):
     assert r2.status_code == 409
 
 
+def test_delete_template(client, admin_headers):
+    p = _create_problem(client, admin_headers).json()
+    tpl = _create_template(client, admin_headers, p["id"], language="cpp").json()
+    resp = client.delete(f"/api/admin/templates/{tpl['id']}", headers=admin_headers)
+    assert resp.status_code == 204
+
+
 def test_public_template_no_judge_code(client, admin_headers, user_headers):
     """普通用户获取模板不应包含 judge_code / internal_header_code"""
     p = _create_problem(client, admin_headers).json()

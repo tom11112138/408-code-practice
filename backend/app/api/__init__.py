@@ -25,6 +25,7 @@ api_router.include_router(problems.router, prefix="/api", tags=["problems"])
 api_router.include_router(drafts.router, prefix="/api", tags=["drafts"])
 api_router.include_router(submissions.router, prefix="/api", tags=["submissions"])
 api_router.include_router(wrong_problems.router, prefix="/api", tags=["wrong-problems"])
+api_router.include_router(templates.public_router, prefix="/api", tags=["templates"])
 
 admin_router = APIRouter()
 admin_router.include_router(chapters.admin_router, prefix="/api/admin", tags=["admin-chapters"])

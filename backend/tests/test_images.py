@@ -132,7 +132,8 @@ def test_crop_out_of_bounds_rejected(client, admin_headers, sample_png_bytes, tm
         },
         headers=admin_headers,
     )
-    assert resp2.status_code == 400
+    # 坐标边界由 Pydantic 请求模型校验，因此返回 422。
+    assert resp2.status_code == 422
 
 
 def test_crop_invalid_coords_rejected(client, admin_headers, sample_png_bytes, tmp_path, monkeypatch):

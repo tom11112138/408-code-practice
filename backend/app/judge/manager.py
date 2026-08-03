@@ -8,7 +8,7 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.judge.docker_runner import DockerJudgeRunner
 from app.judge.fake_runner import FakeJudgeRunner
-from app.judge.runner import JudgeInput, JudgeOutput, JudgeRunner
+from app.judge.runner import JudgeInput, JudgeOutput, JudgeResult, JudgeRunner
 
 
 class JudgeManager:
@@ -45,10 +45,37 @@ class JudgeManager:
                 len(data.test_cases),
                 data.run_public_only,
             )
-            output = await asyncio.wait_for(
-                self._runner.run(data),
-                timeout=settings.JUDGE_TOTAL_TIMEOUT_SECONDS,
+            per_case_timeout = (
+                data.time_limit_ms / 1000
+                if data.time_limit_ms
+                else settings.JUDGE_CASE_TIMEOUT_SECONDS
             )
+            calculated_timeout = (
+                settings.JUDGE_COMPILE_TIMEOUT_SECONDS
+                + max(1, len(data.test_cases)) * max(0.1, per_case_timeout)
+                + 5
+            )
+            total_timeout = max(settings.JUDGE_TOTAL_TIMEOUT_SECONDS, calculated_timeout)
+            try:
+                output = await asyncio.wait_for(
+                    self._runner.run(data),
+                    timeout=total_timeout,
+                )
+            except TimeoutError:
+                logger.error("judge total timeout uuid=%s limit=%ss", data.submission_uuid, total_timeout)
+                return JudgeOutput(
+                    ok=False,
+                    result=JudgeResult(
+                        status="SYSTEM_ERROR",
+                        compile_output="",
+                        runtime_output="",
+                        execution_time_ms=round(total_timeout * 1000),
+                        passed_count=0,
+                        total_count=0,
+                        case_results=[],
+                    ),
+                    error="判题任务超过总时间限制",
+                )
             logger.info(
                 "judge done uuid=%s status=%s passed=%d/%d",
                 data.submission_uuid,

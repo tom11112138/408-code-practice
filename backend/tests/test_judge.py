@@ -37,7 +37,7 @@ def test_run_only_executes_public_cases(client, admin_headers, user_headers):
     data = resp.json()
     # 只执行 1 个公开测试点
     assert data["total_count"] == 1
-    assert data["is_run_only"] == "Y"
+    assert data["is_run_only"] is True
 
 
 def test_submit_executes_all_cases(client, admin_headers, user_headers):
@@ -51,7 +51,7 @@ def test_submit_executes_all_cases(client, admin_headers, user_headers):
     assert resp.status_code == 200
     data = resp.json()
     assert data["total_count"] == 3
-    assert data["is_run_only"] == "N"
+    assert data["is_run_only"] is False
 
 
 def test_hidden_test_info_not_exposed(client, admin_headers, user_headers):

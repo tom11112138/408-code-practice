@@ -25,6 +25,9 @@ class CaseResultResponse(BaseModel):
 
     id: int
     test_case_id: int
+    case_id: int | None = None
+    name: str | None = None
+    category: str | None = None
     test_case_name: str | None = None
     test_case_category: str | None = None
     is_public: bool | None = None
@@ -46,7 +49,7 @@ class SubmissionBriefResponse(BaseModel):
     passed_count: int
     total_count: int
     execution_time_ms: int
-    is_run_only: str = "N"
+    is_run_only: bool = False
     created_at: datetime
 
 
@@ -66,9 +69,9 @@ class SubmissionDetailResponse(BaseModel):
     execution_time_ms: int
     passed_count: int
     total_count: int
-    is_run_only: str = "N"
+    is_run_only: bool = False
     created_at: datetime
-    case_results: list[CaseResultResponse] = []
+    case_results: list[CaseResultResponse] = Field(default_factory=list)
 
 
 class SubmissionSummaryResponse(BaseModel):

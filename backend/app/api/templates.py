@@ -20,6 +20,7 @@ from app.schemas.problem_template import (
 )
 
 router = APIRouter()
+public_router = APIRouter()
 
 
 @router.get("/problems/{problem_id}/templates", response_model=list[ProblemTemplateResponse])
@@ -100,8 +101,21 @@ def update_template(
     return tpl
 
 
+@router.delete("/templates/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_template(
+    template_id: int,
+    db: Annotated[Session, Depends(get_db_dependency)],
+    _admin: Annotated[User, Depends(get_admin_user)],
+):
+    tpl = db.get(ProblemTemplate, template_id)
+    if not tpl:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="模板不存在")
+    db.delete(tpl)
+    db.commit()
+
+
 # 普通用户只读安全字段
-@router.get("/problems/{problem_id}/template", response_model=PublicTemplateResponse)
+@public_router.get("/problems/{problem_id}/template", response_model=PublicTemplateResponse)
 def get_public_template(
     problem_id: int,
     language: str,

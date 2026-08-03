@@ -125,7 +125,9 @@ export default function SubmissionDetail() {
                   <td className="px-3 py-2">
                     {c.execution_time_ms != null ? `${c.execution_time_ms} ms` : '-'}
                   </td>
-                  <td className="px-3 py-2 text-gray-600 text-xs">{c.message || '-'}</td>
+                  <td className="px-3 py-2 text-gray-600 text-xs">
+                    {c.error_message || c.output || '-'}
+                  </td>
                 </tr>
               ))}
             </tbody>

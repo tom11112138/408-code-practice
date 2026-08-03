@@ -1,3 +1,5 @@
+FROM docker:29-cli AS docker-cli
+
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -5,14 +7,16 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# 安装系统依赖（含 docker CLI，用于调用宿主机 Docker）
+# 安装 Python 原生依赖的编译环境
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         gcc \
         libffi-dev \
         libssl-dev \
-        docker.io \
     && rm -rf /var/lib/apt/lists/*
+
+# 使用官方 Docker CLI，通过挂载的宿主机 Socket 启动隔离判题容器。
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 
 WORKDIR /app
 

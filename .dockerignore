@@ -1,0 +1,13 @@
+.git
+.github
+.npm-cache
+.venv*
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+frontend/dist
+data
+logs
+judge-tmp
+backups
+*.log

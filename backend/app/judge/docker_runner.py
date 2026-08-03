@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import subprocess
+import time
 from pathlib import Path
 
 from app.core.config import settings
@@ -80,6 +82,22 @@ def _common_docker_args(memory_mb: int, cpus: str) -> list[str]:
     ]
 
 
+def _work_mount(workdir_path: str, submission_uuid: str) -> list[str]:
+    """返回判题容器的共享工作目录参数。
+
+    Compose 部署使用命名卷，避免 Docker 守护进程错误解析后端容器内的
+    bind-mount 路径；直接在宿主机运行后端时保留 bind mount 回退。
+    """
+    if settings.JUDGE_VOLUME:
+        return [
+            "--mount",
+            f"type=volume,source={settings.JUDGE_VOLUME},target=/judge-work",
+            "-w",
+            f"/judge-work/{submission_uuid}",
+        ]
+    return ["-v", f"{workdir_path}:/work:rw", "-w", "/work"]
+
+
 def _compile_command(data: JudgeInput, workdir_path: str) -> list[str]:
     std = data.compiler_standard or ("c11" if data.language == "c" else "cpp17")
     if data.language == "cpp":
@@ -92,10 +110,7 @@ def _compile_command(data: JudgeInput, workdir_path: str) -> list[str]:
         "docker",
         "run",
         *_common_docker_args(settings.JUDGE_COMPILE_MEMORY_MB, "0.75"),
-        "-v",
-        f"{workdir_path}:/work:rw",
-        "-w",
-        "/work",
+        *_work_mount(workdir_path, data.submission_uuid),
         settings.JUDGE_IMAGE,
         compiler,
         *sources,
@@ -109,23 +124,22 @@ def _compile_command(data: JudgeInput, workdir_path: str) -> list[str]:
     ]
 
 
-def _run_command(workdir_path: str, case_id: int) -> list[str]:
+def _run_command(data: JudgeInput, workdir_path: str, case_id: int) -> list[str]:
+    memory_mb = data.memory_limit_mb or settings.JUDGE_RUN_MEMORY_MB
     return [
         "docker",
         "run",
-        *_common_docker_args(settings.JUDGE_RUN_MEMORY_MB, "0.5"),
-        "-v",
-        f"{workdir_path}:/work:rw",
-        "-w",
-        "/work",
+        *_common_docker_args(memory_mb, "0.5"),
+        *_work_mount(workdir_path, data.submission_uuid),
         settings.JUDGE_IMAGE,
-        "/work/submission",
+        "./submission",
         str(case_id),
     ]
 
 
-def _run_sync(cmd: list[str], timeout: int) -> tuple[bool, str, str, int]:
-    """同步执行子进程，返回 (success, stdout, stderr, returncode)"""
+def _run_sync(cmd: list[str], timeout: float) -> tuple[bool, str, str, int, int]:
+    """同步执行子进程，返回成功标志、输出、退出码和实际耗时。"""
+    started = time.perf_counter()
     try:
         proc = subprocess.run(
             cmd,
@@ -134,13 +148,16 @@ def _run_sync(cmd: list[str], timeout: int) -> tuple[bool, str, str, int]:
             text=True,
             timeout=timeout,
         )
-        return True, proc.stdout, proc.stderr, proc.returncode
+        elapsed_ms = max(0, round((time.perf_counter() - started) * 1000))
+        return True, proc.stdout, proc.stderr, proc.returncode, elapsed_ms
     except subprocess.TimeoutExpired as e:
         out = (e.stdout or b"").decode("utf-8", errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
         err = (e.stderr or b"").decode("utf-8", errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
-        return False, out, err, -1
+        elapsed_ms = max(0, round((time.perf_counter() - started) * 1000))
+        return False, out, err, -1, elapsed_ms
     except FileNotFoundError as e:
-        return False, "", str(e), -1
+        elapsed_ms = max(0, round((time.perf_counter() - started) * 1000))
+        return False, "", str(e), -1, elapsed_ms
 
 
 class DockerJudgeRunner(JudgeRunner):
@@ -171,7 +188,7 @@ class DockerJudgeRunner(JudgeRunner):
             # 编译
             compile_cmd = _compile_command(data, workdir_path)
             logger.info("judge compile start uuid=%s", data.submission_uuid)
-            ok, out, err, code = await asyncio.to_thread(
+            ok, out, err, code, _compile_ms = await asyncio.to_thread(
                 _run_sync, compile_cmd, settings.JUDGE_COMPILE_TIMEOUT_SECONDS
             )
 
@@ -213,33 +230,38 @@ class DockerJudgeRunner(JudgeRunner):
             ]
             case_results: list[CaseResult] = []
             total_time_ms = 0
+            configured_timeout = (
+                math.ceil(max(data.time_limit_ms, 1) / 100) / 10
+                if data.time_limit_ms
+                else settings.JUDGE_CASE_TIMEOUT_SECONDS
+            )
+            case_timeout = max(0.1, configured_timeout)
 
             for tc in cases_to_run:
-                run_cmd = _run_command(workdir_path, tc.case_id)
-                run_ok, r_out, r_err, r_code = await asyncio.to_thread(
-                    _run_sync, run_cmd, settings.JUDGE_CASE_TIMEOUT_SECONDS
+                run_cmd = _run_command(data, workdir_path, tc.case_id)
+                run_ok, r_out, r_err, r_code, exec_ms = await asyncio.to_thread(
+                    _run_sync, run_cmd, case_timeout
                 )
 
                 if not run_ok:
                     case_status = "TIME_LIMIT_EXCEEDED"
                     exit_code = -1
-                    exec_ms = settings.JUDGE_CASE_TIMEOUT_SECONDS * 1000
+                    exec_ms = round(case_timeout * 1000)
                 elif r_code == 0:
                     case_status = "ACCEPTED"
                     exit_code = r_code
-                    exec_ms = 0
                 elif r_code in (1,):
                     case_status = "WRONG_ANSWER"
                     exit_code = r_code
-                    exec_ms = 0
+                elif r_code in (137, -9):
+                    case_status = "MEMORY_LIMIT_EXCEEDED"
+                    exit_code = r_code
                 elif r_code == 100:
                     case_status = "SYSTEM_ERROR"
                     exit_code = r_code
-                    exec_ms = 0
                 else:
                     case_status = "RUNTIME_ERROR"
                     exit_code = r_code
-                    exec_ms = 0
 
                 total_time_ms += exec_ms
                 case_results.append(

@@ -25,7 +25,7 @@ const CATEGORY_LABEL: Record<TestCaseCategory, string> = {
 
 const EMPTY_FORM: TestCaseCreate = {
   name: '',
-  case_id: '',
+  case_id: 1,
   is_public: true,
   category: 'normal',
   score: 10,
@@ -144,11 +144,12 @@ export default function TestCaseManage() {
             <div>
               <label className="block text-xs text-gray-500 mb-1">case_id</label>
               <input
-                type="text"
+                type="number"
+                min={1}
                 required
                 value={form.case_id}
-                onChange={(e) => setForm({ ...form, case_id: e.target.value })}
-                placeholder="如 sample1, test01"
+                onChange={(e) => setForm({ ...form, case_id: Number(e.target.value) })}
+                placeholder="如 1、2、3"
                 className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm font-mono"
               />
             </div>

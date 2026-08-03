@@ -58,7 +58,7 @@ export default function Dashboard() {
             </div>
             <div>
               <span className="text-gray-500">判题：</span>
-              <span className={health.judge === 'ok' ? 'text-green-600' : 'text-red-600'}>
+              <span className={health.judge === 'available' ? 'text-green-600' : 'text-red-600'}>
                 {health.judge}
               </span>
             </div>
