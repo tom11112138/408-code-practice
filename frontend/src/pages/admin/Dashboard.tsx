@@ -19,7 +19,7 @@ export default function Dashboard() {
     client.get('/api/health').then((r) => setHealth(r.data)).catch(() => {})
   }, [])
 
-  const accepted = submissions.filter((s) => s.status === 'ACCEPTED').length
+  const accepted = submissions.filter((s) => s.status === 'AI_ACCEPTED').length
 
   const cards = [
     { label: '章节数', value: chapters.length, color: 'bg-blue-500' },
@@ -57,9 +57,9 @@ export default function Dashboard() {
               </span>
             </div>
             <div>
-              <span className="text-gray-500">判题：</span>
-              <span className={health.judge === 'available' ? 'text-green-600' : 'text-red-600'}>
-                {health.judge}
+              <span className="text-gray-500">AI 评审：</span>
+              <span className={health.ai_review === 'configured' ? 'text-green-600' : 'text-red-600'}>
+                {health.ai_review === 'configured' ? `已配置（${health.ai_model}）` : '缺少 API Key'}
               </span>
             </div>
           </div>

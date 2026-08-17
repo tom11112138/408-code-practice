@@ -1,41 +1,32 @@
-"""提交与判题 schema"""
+"""DeepSeek 静态评审提交 schema。"""
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.submission import CaseStatus, SubmissionStatus
-
 
 class SubmissionRunRequest(BaseModel):
-    """运行公开测试"""
-
     language: str = Field(pattern=r"^(c|cpp)$")
     source_code: str = Field(min_length=1)
 
 
-class SubmitRequest(BaseModel):
-    language: str = Field(pattern=r"^(c|cpp)$")
-    source_code: str = Field(min_length=1)
-
-
-class CaseResultResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    test_case_id: int
-    case_id: int | None = None
-    name: str | None = None
-    category: str | None = None
-    test_case_name: str | None = None
-    test_case_category: str | None = None
-    is_public: bool | None = None
-    status: str
-    execution_time_ms: int
-    exit_code: int
-    output: str
-    error_message: str
+class AIReviewResponse(BaseModel):
+    verdict: Literal["PASS", "NEEDS_IMPROVEMENT", "FAIL"]
+    score: int = Field(ge=0, le=100)
+    syntax_valid: bool
+    requirements_met: bool
+    logic_correct: bool
+    time_complexity: str
+    time_optimal: bool
+    space_complexity: str
+    space_optimal: bool
+    summary: str
+    issues: list[str] = Field(default_factory=list)
+    suggestions: list[str] = Field(default_factory=list)
+    edge_cases: list[str] = Field(default_factory=list)
+    confidence: float = Field(ge=0, le=1)
 
 
 class SubmissionBriefResponse(BaseModel):
@@ -46,10 +37,7 @@ class SubmissionBriefResponse(BaseModel):
     problem_title: str | None = None
     language: str
     status: str
-    passed_count: int
-    total_count: int
-    execution_time_ms: int
-    is_run_only: bool = False
+    review_score: int | None = None
     created_at: datetime
 
 
@@ -64,23 +52,8 @@ class SubmissionDetailResponse(BaseModel):
     language: str
     source_code: str
     status: str
-    compile_output: str
-    runtime_output: str
-    execution_time_ms: int
-    passed_count: int
-    total_count: int
-    is_run_only: bool = False
+    review_score: int | None = None
+    review: AIReviewResponse | None = None
+    ai_model: str = ""
+    ai_error: str = ""
     created_at: datetime
-    case_results: list[CaseResultResponse] = Field(default_factory=list)
-
-
-class SubmissionSummaryResponse(BaseModel):
-    """单测试点摘要"""
-
-    test_case_id: int
-    name: str
-    category: str
-    is_public: bool
-    status: str
-    execution_time_ms: int
-    passed: bool

@@ -15,7 +15,6 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 # 在导入 app 之前设置测试环境变量
-os.environ.setdefault("JUDGE_RUNNER", "fake")
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-tests-only")
 os.environ.setdefault("ALLOW_REGISTRATION", "true")
@@ -25,13 +24,10 @@ os.environ.setdefault("DATA_DIR", str(_TEST_ROOT / "data"))
 os.environ.setdefault("DATABASE_DIR", str(_TEST_ROOT / "data" / "database"))
 os.environ.setdefault("UPLOAD_SOURCE_DIR", str(_TEST_ROOT / "data" / "uploads" / "source"))
 os.environ.setdefault("UPLOAD_CROPPED_DIR", str(_TEST_ROOT / "data" / "uploads" / "cropped"))
-os.environ.setdefault("JUDGE_WORK_ROOT", str(_TEST_ROOT / "judge"))
 os.environ.setdefault("LOG_DIR", str(_TEST_ROOT / "logs"))
 
 from app.core.database import Base, get_db_dependency  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
-from app.judge.fake_runner import FakeJudgeRunner  # noqa: E402
-from app.judge.manager import judge_manager  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.chapter import Chapter  # noqa: E402
 from app.models.user import User, UserRole  # noqa: E402
@@ -57,9 +53,6 @@ def db_session() -> Generator:
             session.close()
 
     app.dependency_overrides[get_db_dependency] = _override
-    # 确保使用 FakeJudgeRunner
-    judge_manager.set_runner(FakeJudgeRunner())
-
     session = TestSession()
     # 初始化默认章节
     for idx, name in enumerate(["线性表", "栈和队列", "串", "树与二叉树", "图", "查找", "排序"]):

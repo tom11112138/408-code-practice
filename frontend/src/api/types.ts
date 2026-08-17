@@ -13,17 +13,13 @@ export type SubmissionStatus =
   | 'MEMORY_LIMIT_EXCEEDED'
   | 'OUTPUT_LIMIT_EXCEEDED'
   | 'SYSTEM_ERROR'
+  | 'AI_REVIEWING'
+  | 'AI_ACCEPTED'
+  | 'AI_NEEDS_IMPROVEMENT'
+  | 'AI_REJECTED'
+  | 'AI_ERROR'
 
 export type Difficulty = 'easy' | 'medium' | 'hard'
-
-export type TestCaseCategory =
-  | 'normal'
-  | 'empty'
-  | 'single'
-  | 'duplicate'
-  | 'boundary'
-  | 'large'
-  | 'special'
 
 export type Language = 'c' | 'cpp'
 
@@ -158,7 +154,10 @@ export interface ProblemTemplate {
   internal_header_code: string
   function_declaration: string
   starter_code: string
-  judge_code: string
+  reference_solution: string
+  optimal_time_complexity: string
+  optimal_space_complexity: string
+  evaluation_criteria: string
   compiler_standard: string
   enabled: boolean
   created_at: string
@@ -171,7 +170,10 @@ export interface ProblemTemplateCreate {
   internal_header_code?: string
   function_declaration: string
   starter_code: string
-  judge_code: string
+  reference_solution: string
+  optimal_time_complexity: string
+  optimal_space_complexity: string
+  evaluation_criteria: string
   compiler_standard?: string
   enabled: boolean
 }
@@ -182,12 +184,15 @@ export interface ProblemTemplateUpdate {
   internal_header_code?: string
   function_declaration?: string
   starter_code?: string
-  judge_code?: string
+  reference_solution?: string
+  optimal_time_complexity?: string
+  optimal_space_complexity?: string
+  evaluation_criteria?: string
   compiler_standard?: string
   enabled?: boolean
 }
 
-// 用户获取的模板（不含 judge_code）
+// 用户获取的模板（不含标准答案和内部评审规则）
 export interface UserTemplate {
   id: number
   problem_id: number
@@ -196,40 +201,6 @@ export interface UserTemplate {
   function_declaration: string
   starter_code: string
   compiler_standard: string
-}
-
-// ===== 测试点 =====
-export interface TestCase {
-  id: number
-  problem_template_id: number
-  name: string
-  case_id: number
-  is_public: boolean
-  category: TestCaseCategory
-  score: number
-  sort_order: number
-  enabled: boolean
-  created_at: string
-}
-
-export interface TestCaseCreate {
-  name: string
-  case_id: number
-  is_public: boolean
-  category: TestCaseCategory
-  score: number
-  sort_order: number
-  enabled: boolean
-}
-
-export interface TestCaseUpdate {
-  name?: string
-  case_id?: number
-  is_public?: boolean
-  category?: TestCaseCategory
-  score?: number
-  sort_order?: number
-  enabled?: boolean
 }
 
 // ===== 图片与切片 =====
@@ -274,38 +245,21 @@ export interface DraftUpdate {
   source_code: string
 }
 
-// ===== 判题 =====
-export interface CaseResult {
-  id: number
-  test_case_id: number
-  case_id: number | null
-  name?: string
-  category?: TestCaseCategory
-  is_public?: boolean
-  status: SubmissionStatus
-  execution_time_ms: number
-  exit_code: number
-  output: string
-  error_message: string
-}
-
+// ===== AI 静态评审 =====
 export interface SubmissionDetail {
   id: number
   user_id: number
   problem_id: number
   problem_title: string
-  problem_template_id: number | null
+  problem_template_id: number
   language: Language
   source_code: string
   status: SubmissionStatus
-  compile_output: string | null
-  runtime_output: string | null
-  execution_time_ms: number | null
-  passed_count: number
-  total_count: number
-  is_run_only: boolean
+  review_score: number | null
+  review: AIReview | null
+  ai_model: string
+  ai_error: string
   created_at: string
-  case_results: CaseResult[]
 }
 
 export interface SubmissionBrief {
@@ -314,11 +268,25 @@ export interface SubmissionBrief {
   problem_title: string
   language: Language
   status: SubmissionStatus
-  passed_count: number
-  total_count: number
-  execution_time_ms: number | null
-  is_run_only: boolean
+  review_score: number | null
   created_at: string
+}
+
+export interface AIReview {
+  verdict: 'PASS' | 'NEEDS_IMPROVEMENT' | 'FAIL'
+  score: number
+  syntax_valid: boolean
+  requirements_met: boolean
+  logic_correct: boolean
+  time_complexity: string
+  time_optimal: boolean
+  space_complexity: string
+  space_optimal: boolean
+  summary: string
+  issues: string[]
+  suggestions: string[]
+  edge_cases: string[]
+  confidence: number
 }
 
 export interface RunSubmitRequest {
@@ -345,5 +313,6 @@ export interface WrongProblem {
 export interface HealthResponse {
   status: string
   database: string
-  judge: string
+  ai_review: string
+  ai_model: string
 }

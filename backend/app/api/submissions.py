@@ -1,216 +1,90 @@
-"""提交与判题路由"""
+"""算法答案提交与 DeepSeek 静态评审路由。"""
 from __future__ import annotations
 
-import uuid
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db_dependency
 from app.core.deps import get_current_user
 from app.core.logging import logger
-from app.judge.code_validator import CodeValidationError, validate_user_code
-from app.judge.manager import judge_manager
-from app.judge.runner import JudgeInput, TestCaseSpec
 from app.models.problem import Problem
 from app.models.problem_template import ProblemTemplate
-from app.models.submission import (
-    CaseStatus,
-    Submission,
-    SubmissionCaseResult,
-    SubmissionStatus,
-)
-from app.models.test_case import TestCase
+from app.models.submission import Submission, SubmissionStatus
 from app.models.user import User, UserRole
 from app.models.user_problem_status import UserProblemStatus
 from app.schemas.submission import (
-    CaseResultResponse,
+    AIReviewResponse,
     SubmissionBriefResponse,
     SubmissionDetailResponse,
     SubmissionRunRequest,
 )
+from app.services.ai_reviewer import AIReviewError, AIReviewResult, ai_reviewer
+from app.services.source_validator import SourceValidationError, validate_source
 
 router = APIRouter()
 
 
-def _load_template_or_404(
+def _load_review_context(
     db: Session, problem_id: int, language: str
 ) -> tuple[Problem, ProblemTemplate]:
-    p = db.get(Problem, problem_id)
-    if not p:
+    problem = db.get(Problem, problem_id)
+    if not problem or not problem.enabled:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="题目不存在")
-    if not p.enabled:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="题目不存在")
-    tpl = db.scalar(
+    template = db.scalar(
         select(ProblemTemplate).where(
             ProblemTemplate.problem_id == problem_id,
             ProblemTemplate.language == language,
             ProblemTemplate.enabled.is_(True),
         )
     )
-    if not tpl:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"题目未启用 {language} 模板",
-        )
-    return p, tpl
+    if not template:
+        raise HTTPException(status_code=404, detail=f"题目未启用 {language} 模板")
+    if not template.reference_solution.strip():
+        raise HTTPException(status_code=400, detail="管理员尚未配置该语言的标准答案")
+    if not template.optimal_time_complexity.strip() or not template.optimal_space_complexity.strip():
+        raise HTTPException(status_code=400, detail="管理员尚未配置最优时间和空间复杂度")
+    return problem, template
 
 
-def _build_judge_input(
-    problem: Problem,
-    tpl: ProblemTemplate,
-    user_code: str,
-    test_cases: list[TestCase],
-    run_public_only: bool,
-) -> JudgeInput:
-    return JudgeInput(
-        submission_uuid=uuid.uuid4().hex,
-        language=tpl.language.value if hasattr(tpl.language, "value") else tpl.language,
-        compiler_standard=tpl.compiler_standard.value
-        if hasattr(tpl.compiler_standard, "value")
-        else tpl.compiler_standard,
-        public_header_code=tpl.public_header_code,
-        internal_header_code=tpl.internal_header_code,
-        user_code=user_code,
-        judge_code=tpl.judge_code,
-        time_limit_ms=problem.time_limit_ms,
-        memory_limit_mb=problem.memory_limit_mb,
-        test_cases=[
-            TestCaseSpec(
-                case_id=tc.case_id,
-                name=tc.name,
-                is_public=tc.is_public,
-                category=tc.category.value if hasattr(tc.category, "value") else tc.category,
-                score=tc.score,
-            )
-            for tc in test_cases
-            if tc.enabled
-        ],
-        run_public_only=run_public_only,
-    )
-
-
-def _persist_submission(
-    db: Session,
-    user: User,
-    problem: Problem,
-    tpl: ProblemTemplate,
-    payload: SubmissionRunRequest,
-    output,
-    run_only: bool,
-) -> Submission:
-    sub = Submission(
-        user_id=user.id,
-        problem_id=problem.id,
-        problem_template_id=tpl.id,
-        language=payload.language,
-        source_code=payload.source_code,
-        status=SubmissionStatus(output.result.status),
-        compile_output=output.result.compile_output,
-        runtime_output=output.result.runtime_output,
-        execution_time_ms=output.result.execution_time_ms,
-        passed_count=output.result.passed_count,
-        total_count=output.result.total_count,
-        is_run_only="Y" if run_only else "N",
-    )
-    db.add(sub)
-    db.flush()
-
-    for cr in output.result.case_results:
-        tc = db.scalar(
-            select(TestCase).where(
-                TestCase.problem_template_id == tpl.id,
-                TestCase.case_id == cr.case_id,
-            )
-        )
-        result = SubmissionCaseResult(
-            submission_id=sub.id,
-            test_case_id=tc.id if tc else 0,
-            status=CaseStatus(cr.status),
-            execution_time_ms=cr.execution_time_ms,
-            exit_code=cr.exit_code,
-            output=cr.output,
-            error_message=cr.error_message,
-        )
-        db.add(result)
-
-    # 更新做题状态（仅正式提交）
-    if not run_only:
-        status_obj = db.scalar(
-            select(UserProblemStatus).where(
-                UserProblemStatus.user_id == user.id,
-                UserProblemStatus.problem_id == problem.id,
-            )
-        )
-        if status_obj is None:
-            status_obj = UserProblemStatus(
-                user_id=user.id,
-                problem_id=problem.id,
-                attempt_count=0,
-                wrong_attempt_count=0,
-                accepted=False,
-            )
-            db.add(status_obj)
-            db.flush()
-        status_obj.attempt_count += 1
-        if output.result.status != SubmissionStatus.ACCEPTED.value:
-            status_obj.wrong_attempt_count += 1
-            status_obj.accepted = False
-        else:
-            status_obj.accepted = True
-        status_obj.last_submission_id = sub.id
-
-    db.commit()
-    db.refresh(sub)
-    return sub
-
-
-async def _do_judge(
-    db: Session,
-    user: User,
-    problem_id: int,
-    payload: SubmissionRunRequest,
-    run_only: bool,
-) -> Submission:
-    problem, tpl = _load_template_or_404(db, problem_id, payload.language)
-    try:
-        validate_user_code(payload.source_code)
-    except CodeValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
-    test_cases = list(
-        db.scalars(
-            select(TestCase)
-            .where(TestCase.problem_template_id == tpl.id)
-            .order_by(TestCase.sort_order, TestCase.case_id)
+def _update_problem_progress(
+    db: Session, user: User, problem: Problem, submission: Submission, accepted: bool
+) -> None:
+    progress = db.scalar(
+        select(UserProblemStatus).where(
+            UserProblemStatus.user_id == user.id,
+            UserProblemStatus.problem_id == problem.id,
         )
     )
-    if not test_cases:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="该题目尚未配置测试点",
+    if progress is None:
+        progress = UserProblemStatus(
+            user_id=user.id,
+            problem_id=problem.id,
+            attempt_count=0,
+            wrong_attempt_count=0,
+            accepted=False,
         )
+        db.add(progress)
+        db.flush()
+    progress.attempt_count += 1
+    if accepted:
+        progress.accepted = True
+    else:
+        progress.wrong_attempt_count += 1
+        progress.accepted = False
+    progress.last_submission_id = submission.id
 
-    judge_input = _build_judge_input(problem, tpl, payload.source_code, test_cases, run_only)
-    output = await judge_manager.run(judge_input)
-    if not output.ok:
-        logger.error("judge system error: %s", output.error)
-    sub = _persist_submission(db, user, problem, tpl, payload, output, run_only)
-    return sub
 
-
-@router.post("/problems/{problem_id}/run", response_model=SubmissionDetailResponse)
-async def run_problem(
-    problem_id: int,
-    payload: SubmissionRunRequest,
-    db: Annotated[Session, Depends(get_db_dependency)],
-    current_user: Annotated[User, Depends(get_current_user)],
-):
-    """运行公开测试"""
-    sub = await _do_judge(db, current_user, problem_id, payload, run_only=True)
-    return _to_detail(db, sub)
+def _review_status(review: AIReviewResult) -> SubmissionStatus:
+    return {
+        "PASS": SubmissionStatus.AI_ACCEPTED,
+        "NEEDS_IMPROVEMENT": SubmissionStatus.AI_NEEDS_IMPROVEMENT,
+        "FAIL": SubmissionStatus.AI_REJECTED,
+    }[review.verdict]
 
 
 @router.post("/problems/{problem_id}/submit", response_model=SubmissionDetailResponse)
@@ -220,54 +94,88 @@ async def submit_problem(
     db: Annotated[Session, Depends(get_db_dependency)],
     current_user: Annotated[User, Depends(get_current_user)],
 ):
-    """正式提交，执行全部测试"""
-    sub = await _do_judge(db, current_user, problem_id, payload, run_only=False)
-    return _to_detail(db, sub)
+    """提交答案并由 DeepSeek 对照标准答案进行静态评审。"""
+    problem, template = _load_review_context(db, problem_id, payload.language)
+    try:
+        validate_source(payload.source_code)
+    except SourceValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    submission = Submission(
+        user_id=current_user.id,
+        problem_id=problem.id,
+        problem_template_id=template.id,
+        language=payload.language,
+        source_code=payload.source_code,
+        status=SubmissionStatus.AI_REVIEWING,
+        is_run_only="N",
+        ai_model=settings.DEEPSEEK_MODEL,
+    )
+    db.add(submission)
+    db.commit()
+    db.refresh(submission)
 
-def _to_detail(db: Session, sub: Submission) -> SubmissionDetailResponse:
-    problem = db.get(Problem, sub.problem_id)
-    case_results: list[CaseResultResponse] = []
-    for cr in sub.case_results:
-        tc = db.get(TestCase, cr.test_case_id)
-        case_results.append(
-            CaseResultResponse(
-                id=cr.id,
-                test_case_id=cr.test_case_id,
-                case_id=tc.case_id if tc else None,
-                name=tc.name if tc else None,
-                category=tc.category.value if tc and hasattr(tc.category, "value") else (
-                    tc.category if tc else None
-                ),
-                test_case_name=tc.name if tc else None,
-                test_case_category=tc.category.value if tc and hasattr(tc.category, "value") else (
-                    tc.category if tc else None
-                ),
-                is_public=tc.is_public if tc else None,
-                status=cr.status.value if hasattr(cr.status, "value") else cr.status,
-                execution_time_ms=cr.execution_time_ms,
-                exit_code=cr.exit_code,
-                output=cr.output,
-                error_message=cr.error_message,
-            )
+    try:
+        review = await ai_reviewer.review(
+            title=problem.title,
+            description=problem.description,
+            language=payload.language,
+            public_header_code=template.public_header_code,
+            function_declaration=template.function_declaration,
+            reference_solution=template.reference_solution,
+            optimal_time_complexity=template.optimal_time_complexity,
+            optimal_space_complexity=template.optimal_space_complexity,
+            evaluation_criteria=template.evaluation_criteria,
+            source_code=payload.source_code,
         )
+        submission.status = _review_status(review)
+        submission.review_score = review.score
+        submission.review_json = review.model_dump_json()
+        submission.ai_error = ""
+        _update_problem_progress(
+            db,
+            current_user,
+            problem,
+            submission,
+            accepted=submission.status == SubmissionStatus.AI_ACCEPTED,
+        )
+    except AIReviewError as exc:
+        logger.error("AI review failed for submission %s: %s", submission.id, exc)
+        submission.status = SubmissionStatus.AI_ERROR
+        submission.ai_error = str(exc)
+
+    db.add(submission)
+    db.commit()
+    db.refresh(submission)
+    return _to_detail(db, submission)
+
+
+def _parse_review(submission: Submission) -> AIReviewResponse | None:
+    if not submission.review_json:
+        return None
+    try:
+        return AIReviewResponse.model_validate(json.loads(submission.review_json))
+    except (ValueError, TypeError):
+        logger.warning("invalid stored review JSON for submission %s", submission.id)
+        return None
+
+
+def _to_detail(db: Session, submission: Submission) -> SubmissionDetailResponse:
+    problem = db.get(Problem, submission.problem_id)
     return SubmissionDetailResponse(
-        id=sub.id,
-        user_id=sub.user_id,
-        problem_id=sub.problem_id,
+        id=submission.id,
+        user_id=submission.user_id,
+        problem_id=submission.problem_id,
         problem_title=problem.title if problem else None,
-        problem_template_id=sub.problem_template_id,
-        language=sub.language,
-        source_code=sub.source_code,
-        status=sub.status.value if hasattr(sub.status, "value") else sub.status,
-        compile_output=sub.compile_output,
-        runtime_output=sub.runtime_output,
-        execution_time_ms=sub.execution_time_ms,
-        passed_count=sub.passed_count,
-        total_count=sub.total_count,
-        is_run_only=sub.is_run_only == "Y",
-        created_at=sub.created_at,
-        case_results=case_results,
+        problem_template_id=submission.problem_template_id,
+        language=submission.language,
+        source_code=submission.source_code,
+        status=submission.status.value if hasattr(submission.status, "value") else submission.status,
+        review_score=submission.review_score,
+        review=_parse_review(submission),
+        ai_model=submission.ai_model,
+        ai_error=submission.ai_error,
+        created_at=submission.created_at,
     )
 
 
@@ -277,12 +185,24 @@ def get_submission(
     db: Annotated[Session, Depends(get_db_dependency)],
     current_user: Annotated[User, Depends(get_current_user)],
 ):
-    sub = db.get(Submission, sub_id)
-    if not sub:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="提交不存在")
-    if sub.user_id != current_user.id and current_user.role != UserRole.admin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权访问")
-    return _to_detail(db, sub)
+    submission = db.get(Submission, sub_id)
+    if not submission:
+        raise HTTPException(status_code=404, detail="提交不存在")
+    if submission.user_id != current_user.id and current_user.role != UserRole.admin:
+        raise HTTPException(status_code=403, detail="无权访问")
+    return _to_detail(db, submission)
+
+
+def _to_brief(submission: Submission, problem: Problem) -> SubmissionBriefResponse:
+    return SubmissionBriefResponse(
+        id=submission.id,
+        problem_id=submission.problem_id,
+        problem_title=problem.title,
+        language=submission.language,
+        status=submission.status.value if hasattr(submission.status, "value") else submission.status,
+        review_score=submission.review_score,
+        created_at=submission.created_at,
+    )
 
 
 @router.get("/problems/{problem_id}/submissions", response_model=list[SubmissionBriefResponse])
@@ -294,31 +214,14 @@ def list_problem_submissions(
 ):
     problem = db.get(Problem, problem_id)
     if not problem:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="题目不存在")
-    rows = db.scalars(
+        raise HTTPException(status_code=404, detail="题目不存在")
+    submissions = db.scalars(
         select(Submission)
-        .where(
-            Submission.user_id == current_user.id,
-            Submission.problem_id == problem_id,
-        )
+        .where(Submission.user_id == current_user.id, Submission.problem_id == problem_id)
         .order_by(Submission.id.desc())
         .limit(limit)
     ).all()
-    return [
-        SubmissionBriefResponse(
-            id=s.id,
-            problem_id=s.problem_id,
-            problem_title=problem.title,
-            language=s.language,
-            status=s.status.value if hasattr(s.status, "value") else s.status,
-            passed_count=s.passed_count,
-            total_count=s.total_count,
-            execution_time_ms=s.execution_time_ms,
-            is_run_only=s.is_run_only == "Y",
-            created_at=s.created_at,
-        )
-        for s in rows
-    ]
+    return [_to_brief(item, problem) for item in submissions]
 
 
 @router.get("/submissions", response_model=list[SubmissionBriefResponse])
@@ -329,30 +232,15 @@ def list_submissions(
     status_filter: str | None = None,
     limit: int = Query(50, ge=1, le=200),
 ):
-    stmt = select(Submission, Problem).join(Problem, Submission.problem_id == Problem.id)
+    statement = select(Submission, Problem).join(Problem, Submission.problem_id == Problem.id)
     if current_user.role != UserRole.admin:
-        stmt = stmt.where(Submission.user_id == current_user.id)
+        statement = statement.where(Submission.user_id == current_user.id)
     if problem_id is not None:
-        stmt = stmt.where(Submission.problem_id == problem_id)
+        statement = statement.where(Submission.problem_id == problem_id)
     if status_filter:
         try:
-            ss = SubmissionStatus(status_filter)
-            stmt = stmt.where(Submission.status == ss)
+            statement = statement.where(Submission.status == SubmissionStatus(status_filter))
         except ValueError:
             pass
-    rows = db.execute(stmt.order_by(Submission.id.desc()).limit(limit)).all()
-    return [
-        SubmissionBriefResponse(
-            id=s.id,
-            problem_id=s.problem_id,
-            problem_title=p.title,
-            language=s.language,
-            status=s.status.value if hasattr(s.status, "value") else s.status,
-            passed_count=s.passed_count,
-            total_count=s.total_count,
-            execution_time_ms=s.execution_time_ms,
-            is_run_only=s.is_run_only == "Y",
-            created_at=s.created_at,
-        )
-        for s, p in rows
-    ]
+    rows = db.execute(statement.order_by(Submission.id.desc()).limit(limit)).all()
+    return [_to_brief(submission, problem) for submission, problem in rows]

@@ -1,13 +1,18 @@
-# 408 Code Practice
+# 408 AI 算法练习
 
-个人使用的 408 数据结构与算法大题练习系统，包含 FastAPI 后端、React
-前端和隔离的 Docker C/C++ 判题器。
+个人使用的 408 数据结构与算法大题练习系统。后端使用 FastAPI，前端使用
+React，提交答案后由 DeepSeek 对照管理员配置的标准答案进行静态评审。
+
+系统不会编译或运行用户代码。AI 会分析语法、题意符合度、算法逻辑、边界
+情况、时间复杂度、空间复杂度，以及是否达到标准答案所定义的最优复杂度。
+
+> AI 静态分析不能替代真实编译与运行验证，评审页面会显示模型置信度。
 
 ## 部署要求
 
 - Linux 服务器
 - Docker Engine 与 Docker Compose v2
-- 建议至少 1 GB 可用内存
+- DeepSeek API Key
 
 ## 首次部署
 
@@ -17,36 +22,43 @@ cd 408-code-practice
 cp .env.example .env
 ```
 
-编辑 `.env`，至少将 `SECRET_KEY` 替换为随机长字符串。个人使用建议保持：
+编辑 `.env`：
 
 ```env
+SECRET_KEY=替换成随机长字符串
+DEEPSEEK_API_KEY=你的DeepSeek_API_Key
+DEEPSEEK_MODEL=deepseek-v4-pro
 ALLOW_REGISTRATION=false
-JUDGE_VOLUME=408-judge-work
 ```
 
-然后构建并启动：
+启动服务：
 
 ```bash
-docker build -t 408-judge:latest ./judge-image
 docker compose up -d --build
 docker compose exec backend python -m app.scripts.create_admin
 ```
 
-浏览器访问 `http://服务器地址:8080`。前端会在 Nginx 镜像构建过程中自动
-完成 TypeScript 检查和 Vite 生产构建，无需在服务器安装 Node.js。
+后端启动时会自动执行数据库迁移。浏览器访问
+`http://服务器地址:8080`。
 
-## 常用操作
+## 使用流程
+
+1. 管理员创建题目。
+2. 在“标准答案”页面分别配置 C/C++ 的函数声明、起始代码、标准答案、最优
+   时间复杂度、最优空间复杂度和额外评审规则。
+3. 用户提交答案并等待 DeepSeek 返回结构化评审。
+4. 在提交记录中查看评分、错误、复杂度分析和修改建议。
+
+标准答案和评审规则只发送给服务器端 DeepSeek API，不会返回给普通用户。
+
+## 更新部署
 
 ```bash
+git pull origin main
+docker compose up -d --build
+docker compose ps
 docker compose logs -f backend
-docker compose exec backend alembic upgrade head
-docker compose exec backend python -m app.scripts.seed_examples
-docker compose down
 ```
-
-持久数据位于 `data/`，建议定期备份 `data/database`、`data/uploads` 和
-服务器上的 `.env`。判题临时文件使用 `408-judge-work` 命名卷，提交结束后
-会自动清理。
 
 ## 本地验证
 
@@ -58,3 +70,6 @@ cd ../frontend
 npm ci
 npm run build
 ```
+
+持久数据位于 `data/`。请定期备份 `data/database`、`data/uploads` 和服务器
+上的 `.env`，不要把包含 API Key 的 `.env` 提交到 Git。

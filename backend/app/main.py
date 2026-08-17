@@ -14,7 +14,6 @@ from app.api import admin_router, api_router
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.logging import logger, setup_logging
-from app.judge.workdir import cleanup_stale_dirs
 from app.models import Chapter  # noqa: F401  ensure models imported
 from app.models import (  # noqa: F401
     Draft,
@@ -56,7 +55,6 @@ async def lifespan(_app: FastAPI):
     setup_logging()
     settings.ensure_directories()
     Base.metadata.create_all(bind=engine)
-    cleanup_stale_dirs()
     _seed_default_chapters()
     logger.info("app startup complete env=%s", settings.APP_ENV)
     yield
@@ -65,7 +63,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title=settings.APP_NAME,
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
@@ -100,4 +98,4 @@ app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
 @app.get("/")
 def root():
-    return {"name": settings.APP_NAME, "version": "1.0.0", "docs": "/api/docs"}
+    return {"name": settings.APP_NAME, "version": "2.0.0", "docs": "/api/docs"}

@@ -205,26 +205,6 @@ export default function ProblemEdit() {
               className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"
             />
           </div>
-          <div>
-            <label className="block text-xs text-gray-500 mb-1">时间限制 (ms)</label>
-            <input
-              type="number"
-              required
-              value={form.time_limit_ms}
-              onChange={(e) => setForm({ ...form, time_limit_ms: Number(e.target.value) })}
-              className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-gray-500 mb-1">内存限制 (MB)</label>
-            <input
-              type="number"
-              required
-              value={form.memory_limit_mb}
-              onChange={(e) => setForm({ ...form, memory_limit_mb: Number(e.target.value) })}
-              className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"
-            />
-          </div>
         </div>
 
         <div className="flex items-center gap-2">

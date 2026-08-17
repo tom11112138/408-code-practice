@@ -29,21 +29,19 @@ export default function SubmissionView() {
               <th className="px-4 py-2 text-left">题目</th>
               <th className="px-4 py-2 text-left">语言</th>
               <th className="px-4 py-2 text-left">状态</th>
-              <th className="px-4 py-2 text-left">通过</th>
-              <th className="px-4 py-2 text-left">耗时</th>
-              <th className="px-4 py-2 text-left">类型</th>
+              <th className="px-4 py-2 text-left">AI 评分</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-gray-400">
+                <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
                   加载中...
                 </td>
               </tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-gray-400">
+                <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
                   暂无提交记录
                 </td>
               </tr>
@@ -69,13 +67,7 @@ export default function SubmissionView() {
                     </Link>
                   </td>
                   <td className="px-4 py-2">
-                    {s.passed_count} / {s.total_count}
-                  </td>
-                  <td className="px-4 py-2">
-                    {s.execution_time_ms != null ? `${s.execution_time_ms} ms` : '-'}
-                  </td>
-                  <td className="px-4 py-2 text-gray-500">
-                    {s.is_run_only ? '运行' : '提交'}
+                    {s.review_score != null ? `${s.review_score} 分` : '-'}
                   </td>
                 </tr>
               ))
