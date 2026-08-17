@@ -40,6 +40,11 @@ class ProblemTemplate(Base):
     internal_header_code: Mapped[str] = mapped_column(Text, default="", nullable=False)
     function_declaration: Mapped[str] = mapped_column(Text, default="", nullable=False)
     starter_code: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    reference_solution: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    optimal_time_complexity: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    optimal_space_complexity: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    evaluation_criteria: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # 以下字段仅为兼容旧数据库，AI 评审流程不再使用。
     judge_code: Mapped[str] = mapped_column(Text, default="", nullable=False)
     compiler_standard: Mapped[CompilerStandard] = mapped_column(
         Enum(CompilerStandard, native_enum=False, length=16),

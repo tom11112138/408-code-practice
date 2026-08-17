@@ -13,6 +13,11 @@ const STATUS_MAP: Record<SubmissionStatus, { label: string; className: string }>
   MEMORY_LIMIT_EXCEEDED: { label: '超内存', className: 'bg-yellow-100 text-yellow-700' },
   OUTPUT_LIMIT_EXCEEDED: { label: '输出超限', className: 'bg-yellow-100 text-yellow-700' },
   SYSTEM_ERROR: { label: '系统错误', className: 'bg-gray-300 text-gray-800' },
+  AI_REVIEWING: { label: 'AI 评审中', className: 'bg-blue-100 text-blue-700' },
+  AI_ACCEPTED: { label: 'AI 评审通过', className: 'bg-green-100 text-green-700' },
+  AI_NEEDS_IMPROVEMENT: { label: '需要优化', className: 'bg-yellow-100 text-yellow-700' },
+  AI_REJECTED: { label: '答案有误', className: 'bg-red-100 text-red-700' },
+  AI_ERROR: { label: 'AI 服务错误', className: 'bg-gray-300 text-gray-800' },
 }
 
 export default function StatusBadge({ status }: { status: SubmissionStatus }) {

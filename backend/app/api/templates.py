@@ -72,7 +72,11 @@ def create_template(
         internal_header_code=payload.internal_header_code,
         function_declaration=payload.function_declaration,
         starter_code=payload.starter_code,
-        judge_code=payload.judge_code,
+        reference_solution=payload.reference_solution,
+        optimal_time_complexity=payload.optimal_time_complexity,
+        optimal_space_complexity=payload.optimal_space_complexity,
+        evaluation_criteria=payload.evaluation_criteria,
+        judge_code="",
         compiler_standard=std,
         enabled=payload.enabled,
     )
@@ -136,7 +140,7 @@ def get_public_template(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"该题目未配置 {language} 模板或已禁用",
         )
-    # 仅返回安全字段（不含 judge_code / internal_header_code）
+    # 仅返回编辑器所需字段，不含标准答案和内部评审规则。
     return PublicTemplateResponse(
         id=tpl.id,
         problem_id=tpl.problem_id,

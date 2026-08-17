@@ -13,7 +13,6 @@ from app.api import (
     slices,
     submissions,
     templates,
-    test_cases,
     wrong_problems,
 )
 
@@ -33,6 +32,5 @@ admin_router.include_router(problems.admin_router, prefix="/api/admin", tags=["a
 admin_router.include_router(images.router, prefix="/api/admin", tags=["admin-images"])
 admin_router.include_router(slices.router, prefix="/api/admin", tags=["admin-slices"])
 admin_router.include_router(templates.router, prefix="/api/admin", tags=["admin-templates"])
-admin_router.include_router(test_cases.router, prefix="/api/admin", tags=["admin-test-cases"])
 
 __all__ = ["admin_router", "api_router"]

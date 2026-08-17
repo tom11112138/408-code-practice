@@ -19,7 +19,6 @@ import ImageSlice from './pages/admin/ImageSlice'
 import ProblemManage from './pages/admin/ProblemManage'
 import ProblemEdit from './pages/admin/ProblemEdit'
 import TemplateEdit from './pages/admin/TemplateEdit'
-import TestCaseManage from './pages/admin/TestCaseManage'
 import SubmissionView from './pages/admin/SubmissionView'
 
 export default function App() {
@@ -68,7 +67,6 @@ export default function App() {
               <Route path="problems/new/edit" element={<ProblemEdit />} />
               <Route path="problems/:id/edit" element={<ProblemEdit />} />
               <Route path="problems/:id/templates" element={<TemplateEdit />} />
-              <Route path="templates/:id/test-cases" element={<TestCaseManage />} />
               <Route path="submissions" element={<SubmissionView />} />
             </Route>
           </Route>

@@ -147,7 +147,7 @@ export default function ProblemManage() {
                       to={`/admin/problems/${p.id}/templates`}
                       className="text-blue-600 hover:underline"
                     >
-                      模板
+                      标准答案
                     </Link>
                     <button
                       onClick={() => handleDelete(p)}

@@ -7,7 +7,6 @@ import type {
   UserTemplate,
   Language,
   SubmissionDetail,
-  SubmissionStatus,
 } from '../api/types'
 import StatusBadge from '../components/StatusBadge'
 import { DifficultyBadge } from '../components/StatusBadge'
@@ -29,7 +28,6 @@ export default function ProblemDetail() {
   const [code, setCode] = useState('')
   const [fontSize, setFontSize] = useState(14)
   const [loading, setLoading] = useState(true)
-  const [running, setRunning] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<SubmissionDetail | null>(null)
   const [savingDraft, setSavingDraft] = useState(false)
@@ -141,27 +139,7 @@ export default function ProblemDetail() {
     }
   }, [])
 
-  // 运行
-  const handleRun = async () => {
-    if (!code.trim()) return
-    if (draftTimerRef.current) clearTimeout(draftTimerRef.current)
-    await saveDraft(language, code)
-    setRunning(true)
-    setResult(null)
-    try {
-      const res = await client.post<SubmissionDetail>(
-        `/api/problems/${problemId}/run`,
-        { language, source_code: code },
-      )
-      setResult(res.data)
-    } catch (err: any) {
-      setError(err.response?.data?.detail || '运行失败')
-    } finally {
-      setRunning(false)
-    }
-  }
-
-  // 提交
+  // 提交给 DeepSeek 静态评审
   const handleSubmit = async () => {
     if (!code.trim()) return
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current)
@@ -175,7 +153,7 @@ export default function ProblemDetail() {
       )
       setResult(res.data)
     } catch (err: any) {
-      setError(err.response?.data?.detail || '提交失败')
+      setError(err.response?.data?.detail || 'AI 评审失败')
     } finally {
       setSubmitting(false)
     }
@@ -195,7 +173,7 @@ export default function ProblemDetail() {
       saveDraft(languageRef.current, codeRef.current)
     })
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-      handleRun()
+      handleSubmit()
     })
   }
 
@@ -305,10 +283,11 @@ export default function ProblemDetail() {
               </div>
             )}
             <div className="grid grid-cols-2 gap-2 text-xs text-gray-600 mt-4">
-              <div>时间限制：{problem.time_limit_ms} ms</div>
-              <div>内存限制：{problem.memory_limit_mb} MB</div>
               <div>难度：{DIFFICULTY_LABEL[problem.difficulty]}</div>
-              <div>编译标准：{template?.compiler_standard || '-'}</div>
+              <div>语言标准：{template?.compiler_standard || '-'}</div>
+            </div>
+            <div className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
+              提交后由 DeepSeek 静态分析语法、逻辑、时间复杂度和空间复杂度，不会执行代码。
             </div>
           </div>
         </div>
@@ -367,19 +346,12 @@ export default function ProblemDetail() {
               <span className="text-xs text-gray-400">已保存 {draftSaved}</span>
             )}
             <button
-              onClick={handleRun}
-              disabled={running || submitting}
-              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 rounded text-xs disabled:opacity-50"
+              onClick={handleSubmit}
+              disabled={submitting}
+              className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 rounded text-xs disabled:opacity-50"
               title="Ctrl+Enter"
             >
-              {running ? '运行中...' : '运行'}
-            </button>
-            <button
-              onClick={handleSubmit}
-              disabled={submitting || running}
-              className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 rounded text-xs disabled:opacity-50"
-            >
-              {submitting ? '提交中...' : '提交'}
+              {submitting ? 'AI 评审中...' : '提交 AI 评审'}
             </button>
           </div>
 
@@ -408,65 +380,27 @@ export default function ProblemDetail() {
           {/* 结果区 */}
           {result && (
             <div className="bg-gray-50 border-t border-gray-300 max-h-[40%] overflow-auto p-3 text-sm">
-              <div className="flex items-center gap-3 mb-2">
-                <span className="font-semibold">结果：</span>
+              <div className="flex items-center gap-3 mb-3">
+                <span className="font-semibold">AI 评审：</span>
                 <StatusBadge status={result.status} />
-                <span className="text-gray-600">
-                  通过 {result.passed_count} / {result.total_count}
-                </span>
-                {result.execution_time_ms != null && (
-                  <span className="text-gray-600">耗时 {result.execution_time_ms} ms</span>
-                )}
-                <span className="text-gray-500 text-xs">
-                  {result.is_run_only ? '（仅运行）' : '（提交）'}
-                </span>
+                {result.review_score != null && <span className="font-semibold">{result.review_score} 分</span>}
               </div>
-
-              {result.compile_output && (
-                <div className="mb-2">
-                  <div className="text-xs text-gray-500 mb-1">编译信息</div>
-                  <pre className="bg-gray-900 text-gray-100 p-2 rounded text-xs overflow-auto max-h-40">
-                    {result.compile_output}
-                  </pre>
-                </div>
-              )}
-
-              {result.runtime_output && (
-                <div className="mb-2">
-                  <div className="text-xs text-gray-500 mb-1">运行输出</div>
-                  <pre className="bg-gray-900 text-gray-100 p-2 rounded text-xs overflow-auto max-h-40">
-                    {result.runtime_output}
-                  </pre>
-                </div>
-              )}
-
-              {result.case_results && result.case_results.length > 0 && (
-                <div>
-                  <div className="text-xs text-gray-500 mb-1">测试点结果</div>
-                  <table className="w-full text-xs">
-                    <thead className="text-gray-600">
-                      <tr>
-                        <th className="text-left py-1">编号</th>
-                        <th className="text-left py-1">名称</th>
-                        <th className="text-left py-1">状态</th>
-                        <th className="text-left py-1">耗时</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {result.case_results.map((c, i) => (
-                        <tr key={i} className="border-t border-gray-200">
-                          <td className="py-1">{c.case_id}</td>
-                          <td className="py-1">{c.name || '-'}</td>
-                          <td className="py-1">
-                            <StatusBadge status={c.status as SubmissionStatus} />
-                          </td>
-                          <td className="py-1">
-                            {c.execution_time_ms != null ? `${c.execution_time_ms} ms` : '-'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+              {result.ai_error && <div className="text-red-600">{result.ai_error}</div>}
+              {result.review && (
+                <div className="space-y-2">
+                  <p>{result.review.summary}</p>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+                    <div>语法：{result.review.syntax_valid ? '通过' : '有误'}</div>
+                    <div>逻辑：{result.review.logic_correct ? '正确' : '有误'}</div>
+                    <div>时间：{result.review.time_complexity} {result.review.time_optimal ? '（最优）' : '（需优化）'}</div>
+                    <div>空间：{result.review.space_complexity} {result.review.space_optimal ? '（最优）' : '（需优化）'}</div>
+                  </div>
+                  {result.review.issues.length > 0 && (
+                    <div><div className="font-medium text-red-700">发现的问题</div><ul className="list-disc pl-5">{result.review.issues.map((item, i) => <li key={i}>{item}</li>)}</ul></div>
+                  )}
+                  {result.review.suggestions.length > 0 && (
+                    <div><div className="font-medium text-indigo-700">修改建议</div><ul className="list-disc pl-5">{result.review.suggestions.map((item, i) => <li key={i}>{item}</li>)}</ul></div>
+                  )}
                 </div>
               )}
             </div>

@@ -11,11 +11,6 @@ services:
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
-      # 挂载 Docker Socket 以便后端调用宿主机 Docker 判题
-      # ⚠️ 安全风险：仅后端容器使用，普通用户无法直接访问
-      # Windows 下 Docker Desktop 会自动处理 docker.sock 挂载
-      - /var/run/docker.sock:/var/run/docker.sock
-      - judge-work:/tmp/408-judge
     networks:
       - 408-net
     deploy:
@@ -65,7 +60,3 @@ networks:
   408-net:
     name: 408-net
     driver: bridge
-
-volumes:
-  judge-work:
-    name: 408-judge-work

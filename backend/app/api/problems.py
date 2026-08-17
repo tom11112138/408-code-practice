@@ -130,7 +130,7 @@ def get_problem(
     if not p.enabled and current_user.role != UserRole.admin:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="题目不存在")
     resp = _to_response(p, ch)
-    # 普通用户不能看到模板详情中的 judge_code 等
+    # 标准答案和内部评审规则只通过管理员模板接口访问。
     resp.templates = []
     return resp
 

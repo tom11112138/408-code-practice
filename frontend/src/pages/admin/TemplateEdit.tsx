@@ -6,10 +6,12 @@ import type { ProblemTemplate, ProblemTemplateCreate, Language, Problem } from '
 const EMPTY_FORM: ProblemTemplateCreate = {
   language: 'c',
   public_header_code: '',
-  internal_header_code: '',
   function_declaration: '',
   starter_code: '',
-  judge_code: '',
+  reference_solution: '',
+  optimal_time_complexity: '',
+  optimal_space_complexity: '',
+  evaluation_criteria: '',
   compiler_standard: 'c11',
   enabled: true,
 }
@@ -53,10 +55,12 @@ export default function TemplateEdit() {
     setForm({
       language: t.language,
       public_header_code: t.public_header_code,
-      internal_header_code: t.internal_header_code,
       function_declaration: t.function_declaration,
       starter_code: t.starter_code,
-      judge_code: t.judge_code,
+      reference_solution: t.reference_solution,
+      optimal_time_complexity: t.optimal_time_complexity,
+      optimal_space_complexity: t.optimal_space_complexity,
+      evaluation_criteria: t.evaluation_criteria,
       compiler_standard: t.compiler_standard,
       enabled: t.enabled,
     })
@@ -97,7 +101,7 @@ export default function TemplateEdit() {
           ← 题目列表
         </Link>
         <h1 className="text-lg font-semibold flex-1">
-          模板管理 - {problem?.title || `#${problemId}`}
+          标准答案管理 - {problem?.title || `#${problemId}`}
         </h1>
       </div>
 
@@ -111,7 +115,7 @@ export default function TemplateEdit() {
         {/* 表单 */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
           <h3 className="text-sm font-semibold text-gray-700 mb-3">
-            {editing ? `编辑 ${editing.language === 'c' ? 'C' : 'C++'} 模板` : '新增模板'}
+            {editing ? `编辑 ${editing.language === 'c' ? 'C' : 'C++'} 标准答案` : '新增标准答案'}
           </h3>
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
@@ -155,15 +159,6 @@ export default function TemplateEdit() {
               />
             </div>
             <div>
-              <label className="block text-xs text-gray-500 mb-1">内部头代码 (internal_header_code)</label>
-              <textarea
-                value={form.internal_header_code}
-                onChange={(e) => setForm({ ...form, internal_header_code: e.target.value })}
-                rows={3}
-                className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm font-mono"
-              />
-            </div>
-            <div>
               <label className="block text-xs text-gray-500 mb-1">函数声明 (function_declaration)</label>
               <textarea
                 value={form.function_declaration}
@@ -182,12 +177,46 @@ export default function TemplateEdit() {
               />
             </div>
             <div>
-              <label className="block text-xs text-gray-500 mb-1">判题代码 (judge_code)</label>
+              <label className="block text-xs text-gray-500 mb-1">标准答案 *</label>
               <textarea
-                value={form.judge_code}
-                onChange={(e) => setForm({ ...form, judge_code: e.target.value })}
-                rows={6}
+                required
+                value={form.reference_solution}
+                onChange={(e) => setForm({ ...form, reference_solution: e.target.value })}
+                rows={10}
                 className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm font-mono bg-gray-50"
+                placeholder="填写经过确认的最优算法代码"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">最优时间复杂度 *</label>
+                <input
+                  required
+                  value={form.optimal_time_complexity}
+                  onChange={(e) => setForm({ ...form, optimal_time_complexity: e.target.value })}
+                  className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"
+                  placeholder="例如 O(n)"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">最优空间复杂度 *</label>
+                <input
+                  required
+                  value={form.optimal_space_complexity}
+                  onChange={(e) => setForm({ ...form, optimal_space_complexity: e.target.value })}
+                  className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"
+                  placeholder="例如 O(1)"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs text-gray-500 mb-1">额外评审规则</label>
+              <textarea
+                value={form.evaluation_criteria}
+                onChange={(e) => setForm({ ...form, evaluation_criteria: e.target.value })}
+                rows={4}
+                className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"
+                placeholder="例如必须释放被删除结点、必须原地修改等"
               />
             </div>
 
@@ -225,7 +254,7 @@ export default function TemplateEdit() {
 
         {/* 模板列表 */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-          <h3 className="text-sm font-semibold text-gray-700 mb-3">已有模板</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-3">已有标准答案</h3>
           {templates.length === 0 ? (
             <div className="text-sm text-gray-400">暂无模板</div>
           ) : (
@@ -255,12 +284,6 @@ export default function TemplateEdit() {
                       >
                         编辑
                       </button>
-                      <Link
-                        to={`/admin/templates/${t.id}/test-cases`}
-                        className="text-blue-600 hover:underline"
-                      >
-                        测试点
-                      </Link>
                       <button
                         onClick={() => handleDelete(t)}
                         className="text-red-600 hover:underline"
@@ -278,6 +301,10 @@ export default function TemplateEdit() {
                         </pre>
                       </div>
                     )}
+                    <div>
+                      <span className="text-gray-400">最优复杂度：</span>
+                      {t.optimal_time_complexity || '未填写'} / {t.optimal_space_complexity || '未填写'}
+                    </div>
                     <div className="text-gray-400">
                       创建于 {new Date(t.created_at).toLocaleString('zh-CN')}
                     </div>

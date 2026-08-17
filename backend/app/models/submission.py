@@ -26,6 +26,11 @@ class SubmissionStatus(str, enum.Enum):
     MEMORY_LIMIT_EXCEEDED = "MEMORY_LIMIT_EXCEEDED"
     OUTPUT_LIMIT_EXCEEDED = "OUTPUT_LIMIT_EXCEEDED"
     SYSTEM_ERROR = "SYSTEM_ERROR"
+    AI_REVIEWING = "AI_REVIEWING"
+    AI_ACCEPTED = "AI_ACCEPTED"
+    AI_NEEDS_IMPROVEMENT = "AI_NEEDS_IMPROVEMENT"
+    AI_REJECTED = "AI_REJECTED"
+    AI_ERROR = "AI_ERROR"
 
 
 class CaseStatus(str, enum.Enum):
@@ -65,6 +70,10 @@ class Submission(Base):
     is_run_only: Mapped[bool] = mapped_column(
         String(1), default="N", nullable=False
     )  # 'Y'/'N' 用 String 节省空间
+    review_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    review_json: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    ai_model: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    ai_error: Mapped[str] = mapped_column(Text, default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

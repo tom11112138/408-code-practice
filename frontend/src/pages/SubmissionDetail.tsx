@@ -56,18 +56,16 @@ export default function SubmissionDetail() {
             <div>{data.language === 'c' ? 'C' : 'C++'}</div>
           </div>
           <div>
-            <div className="text-xs text-gray-500">通过测试点</div>
-            <div>
-              {data.passed_count} / {data.total_count}
-            </div>
+            <div className="text-xs text-gray-500">AI 评分</div>
+            <div>{data.review_score != null ? `${data.review_score} 分` : '-'}</div>
           </div>
           <div>
-            <div className="text-xs text-gray-500">执行时间</div>
-            <div>{data.execution_time_ms != null ? `${data.execution_time_ms} ms` : '-'}</div>
+            <div className="text-xs text-gray-500">评审模型</div>
+            <div>{data.ai_model || '-'}</div>
           </div>
           <div>
-            <div className="text-xs text-gray-500">类型</div>
-            <div>{data.is_run_only ? '仅运行' : '提交'}</div>
+            <div className="text-xs text-gray-500">评审方式</div>
+            <div>AI 静态分析（不执行代码）</div>
           </div>
           <div>
             <div className="text-xs text-gray-500">提交时间</div>
@@ -83,55 +81,26 @@ export default function SubmissionDetail() {
         </pre>
       </div>
 
-      {data.compile_output && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 mb-4">
-          <h3 className="text-sm font-semibold text-gray-700 mb-2">编译信息</h3>
-          <pre className="bg-gray-900 text-gray-100 p-3 rounded text-xs overflow-auto max-h-60">
-            {data.compile_output}
-          </pre>
+      {data.ai_error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-4 mb-4">
+          {data.ai_error}
         </div>
       )}
 
-      {data.runtime_output && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 mb-4">
-          <h3 className="text-sm font-semibold text-gray-700 mb-2">运行输出</h3>
-          <pre className="bg-gray-900 text-gray-100 p-3 rounded text-xs overflow-auto max-h-60">
-            {data.runtime_output}
-          </pre>
-        </div>
-      )}
-
-      {data.case_results && data.case_results.length > 0 && (
+      {data.review && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-          <h3 className="text-sm font-semibold text-gray-700 mb-2">测试点结果</h3>
-          <table className="w-full text-sm">
-            <thead className="text-gray-600 bg-gray-50">
-              <tr>
-                <th className="text-left px-3 py-2">编号</th>
-                <th className="text-left px-3 py-2">名称</th>
-                <th className="text-left px-3 py-2">状态</th>
-                <th className="text-left px-3 py-2">耗时</th>
-                <th className="text-left px-3 py-2">信息</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.case_results.map((c, i) => (
-                <tr key={i} className="border-t border-gray-100">
-                  <td className="px-3 py-2">{c.case_id}</td>
-                  <td className="px-3 py-2">{c.name || '-'}</td>
-                  <td className="px-3 py-2">
-                    <StatusBadge status={c.status} />
-                  </td>
-                  <td className="px-3 py-2">
-                    {c.execution_time_ms != null ? `${c.execution_time_ms} ms` : '-'}
-                  </td>
-                  <td className="px-3 py-2 text-gray-600 text-xs">
-                    {c.error_message || c.output || '-'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <h3 className="text-sm font-semibold text-gray-700 mb-3">DeepSeek 评审结果</h3>
+          <p className="text-sm mb-4">{data.review.summary}</p>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm mb-4">
+            <div className="bg-gray-50 rounded p-3"><div className="text-xs text-gray-500">语法</div><div>{data.review.syntax_valid ? '通过' : '有误'}</div></div>
+            <div className="bg-gray-50 rounded p-3"><div className="text-xs text-gray-500">逻辑</div><div>{data.review.logic_correct ? '正确' : '有误'}</div></div>
+            <div className="bg-gray-50 rounded p-3"><div className="text-xs text-gray-500">时间复杂度</div><div>{data.review.time_complexity} {data.review.time_optimal ? '（最优）' : '（需优化）'}</div></div>
+            <div className="bg-gray-50 rounded p-3"><div className="text-xs text-gray-500">空间复杂度</div><div>{data.review.space_complexity} {data.review.space_optimal ? '（最优）' : '（需优化）'}</div></div>
+          </div>
+          {data.review.issues.length > 0 && <div className="mb-3"><h4 className="text-sm font-medium text-red-700">发现的问题</h4><ul className="list-disc pl-5 text-sm text-gray-700">{data.review.issues.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
+          {data.review.edge_cases.length > 0 && <div className="mb-3"><h4 className="text-sm font-medium text-amber-700">边界情况</h4><ul className="list-disc pl-5 text-sm text-gray-700">{data.review.edge_cases.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
+          {data.review.suggestions.length > 0 && <div><h4 className="text-sm font-medium text-indigo-700">修改建议</h4><ul className="list-disc pl-5 text-sm text-gray-700">{data.review.suggestions.map((item, i) => <li key={i}>{item}</li>)}</ul></div>}
+          <div className="text-xs text-gray-400 mt-4">AI 置信度：{Math.round(data.review.confidence * 100)}%。结果来自静态分析，不代表实际运行验证。</div>
         </div>
       )}
     </div>
